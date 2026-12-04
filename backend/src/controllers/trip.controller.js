@@ -21,6 +21,11 @@ const ALLOWED_TRANSITIONS = {
   cancelled: [],
 };
 
+// One place for what the vehicle populates with — prevents drift between endpoints
+const VEHICLE_FIELDS = 'plateNumber makeModel capacity fuelTankCapacity currentOdometer status';
+const ROUTE_FIELDS = 'name shiftType stops';
+const USER_FIELDS = 'name phone';
+
 exports.createTrip = asyncHandler(async (req, res) => {
   const { routeId, vehicleId, driverId, coDriverId, date } = req.body;
 
@@ -85,10 +90,10 @@ exports.listTrips = asyncHandler(async (req, res) => {
 
   const result = await paginate(Trip, filter, req, {
     populate: [
-      { path: 'routeId', select: 'name shiftType' },
-      { path: 'vehicleId', select: 'plateNumber makeModel' },
-      { path: 'driverId', select: 'name phone' },
-      { path: 'coDriverId', select: 'name phone' },
+      { path: 'routeId', select: ROUTE_FIELDS },
+      { path: 'vehicleId', select: VEHICLE_FIELDS },
+      { path: 'driverId', select: USER_FIELDS },
+      { path: 'coDriverId', select: USER_FIELDS },
     ],
   });
 
@@ -104,13 +109,12 @@ exports.getActiveTrips = asyncHandler(async (req, res) => {
 
   if (req.user.role === 'driver') filter.driverId = req.user._id;
   else if (req.user.role === 'co-driver') filter.coDriverId = req.user._id;
-  // admin: no additional filter
 
   const trips = await Trip.find(filter)
-    .populate('routeId', 'name shiftType stops')
-    .populate('vehicleId', 'plateNumber makeModel')
-    .populate('driverId', 'name phone')
-    .populate('coDriverId', 'name phone')
+    .populate('routeId', ROUTE_FIELDS)
+    .populate('vehicleId', VEHICLE_FIELDS)
+    .populate('driverId', USER_FIELDS)
+    .populate('coDriverId', USER_FIELDS)
     .sort('date');
 
   res.status(200).json({ success: true, data: trips, message: 'Active trips', errors: null });
@@ -118,10 +122,10 @@ exports.getActiveTrips = asyncHandler(async (req, res) => {
 
 exports.getTrip = asyncHandler(async (req, res) => {
   const trip = await Trip.findById(req.params.id)
-    .populate('routeId', 'name shiftType stops')
-    .populate('vehicleId', 'plateNumber makeModel')
-    .populate('driverId', 'name phone')
-    .populate('coDriverId', 'name phone')
+    .populate('routeId', ROUTE_FIELDS)
+    .populate('vehicleId', VEHICLE_FIELDS)
+    .populate('driverId', USER_FIELDS)
+    .populate('coDriverId', USER_FIELDS)
     .populate('attendanceManifest.studentId', 'firstName lastName gradeOrClass qrCodeIdentifier parentId');
 
   if (!trip) throw new ApiError(404, 'Trip not found');

@@ -7,6 +7,7 @@ import { useAuth } from '@/features/auth/context';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
 import { CodriverHome } from '@/features/codriver/pages/CodriverHome';
 import { DriverHome } from '@/features/driver/pages/DriverHome';
+import { DriverFuel } from '@/features/driver/pages/DriverFuel';
 import { AdminTrips } from '@/features/admin/pages/AdminTrips';
 import { Forbidden } from '@/pages/Forbidden';
 import { NotFound } from '@/pages/NotFound';
@@ -38,6 +39,10 @@ const router = createBrowserRouter([
       {
         path: PATH.DRIVER_HOME,
         element: <RoleGate roles={['driver']}><DriverHome /></RoleGate>,
+      },
+      {
+        path: PATH.DRIVER_FUEL,
+        element: <RoleGate roles={['driver']}><DriverFuel /></RoleGate>,
       },
       {
         path: PATH.ADMIN_TRIPS,
