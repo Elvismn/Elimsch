@@ -4,9 +4,6 @@ export const PATH = {
   FORBIDDEN: '/403',
   NOT_FOUND: '/404',
 
-  PARENT_HOME: '/parent',
-  PARENT_TRIP: '/parent/trips/:id',
-
   CODRIVER_HOME: '/codriver',
 
   DRIVER_HOME: '/driver',
@@ -19,13 +16,13 @@ export const PATH = {
   ADMIN_ROUTE_NEW: '/admin/routes/new',
   ADMIN_ROUTE_EDIT: '/admin/routes/:id/edit',
   ADMIN_VEHICLES: '/admin/vehicles',
+  ADMIN_PARENTS: '/admin/parents',
   ADMIN_USERS: '/admin/users',
   ADMIN_STUDENTS: '/admin/students',
   ADMIN_FUEL: '/admin/fuel-logs',
 } as const;
 
 export const buildPath = {
-  parentTrip: (id: string) => `/parent/trips/${id}`,
   adminTripDetail: (id: string) => `/admin/trips/${id}`,
   adminRouteEdit: (id: string) => `/admin/routes/${id}/edit`,
 };

@@ -5,7 +5,6 @@ import { SplashScreen } from '@/components/feedback/SplashScreen';
 import { GuestOnlyRoute, ProtectedRoute, RoleGate } from '@/features/auth/guards';
 import { useAuth } from '@/features/auth/context';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
-import { ParentHome } from '@/features/parent/pages/ParentHome';
 import { CodriverHome } from '@/features/codriver/pages/CodriverHome';
 import { DriverHome } from '@/features/driver/pages/DriverHome';
 import { AdminTrips } from '@/features/admin/pages/AdminTrips';
@@ -33,36 +32,16 @@ const router = createBrowserRouter([
     ),
     children: [
       {
-        path: PATH.PARENT_HOME,
-        element: (
-          <RoleGate roles={['parent']}>
-            <ParentHome />
-          </RoleGate>
-        ),
-      },
-      {
         path: PATH.CODRIVER_HOME,
-        element: (
-          <RoleGate roles={['co-driver']}>
-            <CodriverHome />
-          </RoleGate>
-        ),
+        element: <RoleGate roles={['co-driver']}><CodriverHome /></RoleGate>,
       },
       {
         path: PATH.DRIVER_HOME,
-        element: (
-          <RoleGate roles={['driver']}>
-            <DriverHome />
-          </RoleGate>
-        ),
+        element: <RoleGate roles={['driver']}><DriverHome /></RoleGate>,
       },
       {
         path: PATH.ADMIN_TRIPS,
-        element: (
-          <RoleGate roles={['admin']}>
-            <AdminTrips />
-          </RoleGate>
-        ),
+        element: <RoleGate roles={['admin']}><AdminTrips /></RoleGate>,
       },
     ],
   },

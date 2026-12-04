@@ -5,7 +5,6 @@ export const ROLE_LANDING: Record<UserRole, string> = {
   admin: PATH.ADMIN_TRIPS,
   driver: PATH.DRIVER_HOME,
   'co-driver': PATH.CODRIVER_HOME,
-  parent: PATH.PARENT_HOME,
 };
 
 export function roleLanding(role: UserRole | undefined | null): string {

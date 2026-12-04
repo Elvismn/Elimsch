@@ -1,4 +1,4 @@
-export type UserRole = 'admin' | 'driver' | 'co-driver' | 'parent';
+export type UserRole = 'admin' | 'driver' | 'co-driver' ;
 
 export type VehicleStatus = 'active' | 'maintenance' | 'out-of-service';
 export type ShiftType = 'am' | 'pm';
