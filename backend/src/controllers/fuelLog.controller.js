@@ -3,6 +3,7 @@ const Vehicle = require('../models/Vehicle');
 const Trip = require('../models/Trip');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
+const { paginate } = require('../utils/paginate');   
 
 exports.createFuelLog = asyncHandler(async (req, res) => {
   const { vehicleId, tripId, litersAdded, totalCost, odometerReading } = req.body;
@@ -49,12 +50,14 @@ exports.listFuelLogs = asyncHandler(async (req, res) => {
   if (req.query.tripId) filter.tripId = req.query.tripId;
   if (req.user.role === 'driver') filter.loggedBy = req.user._id;
 
-  const logs = await FuelLog.find(filter)
-    .populate('vehicleId', 'plateNumber makeModel')
-    .populate('loggedBy', 'name role')
-    .sort('-createdAt');
+  const result = await paginate(FuelLog, filter, req, {
+    populate: [
+      { path: 'vehicleId', select: 'plateNumber makeModel' },
+      { path: 'loggedBy', select: 'name role' },
+    ],
+  });
 
-  res.status(200).json({ success: true, data: logs, message: 'Fuel logs retrieved', errors: null });
+  res.status(200).json({ success: true, data: result, message: 'Fuel logs retrieved', errors: null });
 });
 
 exports.getFuelLog = asyncHandler(async (req, res) => {

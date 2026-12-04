@@ -5,6 +5,7 @@ const User = require('../models/User');
 const Student = require('../models/Student');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
+const { paginate } = require('../utils/paginate');
 
 const normalizeDate = (input) => {
   const d = new Date(input);
@@ -20,7 +21,6 @@ const ALLOWED_TRANSITIONS = {
   cancelled: [],
 };
 
-/* ----- CREATE (admin only) ----- */
 exports.createTrip = asyncHandler(async (req, res) => {
   const { routeId, vehicleId, driverId, coDriverId, date } = req.body;
 
@@ -41,11 +41,9 @@ exports.createTrip = asyncHandler(async (req, res) => {
 
   const normalizedDate = normalizeDate(date);
 
-  // Defensive 409 before hitting the unique index
   const dup = await Trip.findOne({ routeId, date: normalizedDate });
   if (dup) throw new ApiError(409, 'A trip for this route already exists on this date');
 
-  // Auto-populate manifest based on the route's shift type
   const shiftKey = route.shiftType === 'am' ? 'amAssignment' : 'pmAssignment';
   const students = await Student.find({ [`${shiftKey}.routeId`]: routeId, deletedAt: null }).select('_id');
 
@@ -72,7 +70,6 @@ exports.createTrip = asyncHandler(async (req, res) => {
   });
 });
 
-/* ----- LIST (admin) ----- */
 exports.listTrips = asyncHandler(async (req, res) => {
   const filter = {};
   if (req.query.routeId) filter.routeId = req.query.routeId;
@@ -86,17 +83,18 @@ exports.listTrips = asyncHandler(async (req, res) => {
     filter.date = { $gte: start, $lt: end };
   }
 
-  const trips = await Trip.find(filter)
-    .populate('routeId', 'name shiftType')
-    .populate('vehicleId', 'plateNumber makeModel')
-    .populate('driverId', 'name phone')
-    .populate('coDriverId', 'name phone')
-    .sort('-date');
+  const result = await paginate(Trip, filter, req, {
+    populate: [
+      { path: 'routeId', select: 'name shiftType' },
+      { path: 'vehicleId', select: 'plateNumber makeModel' },
+      { path: 'driverId', select: 'name phone' },
+      { path: 'coDriverId', select: 'name phone' },
+    ],
+  });
 
-  res.status(200).json({ success: true, data: trips, message: 'Trips retrieved', errors: null });
+  res.status(200).json({ success: true, data: result, message: 'Trips retrieved', errors: null });
 });
 
-/* ----- ACTIVE (scoped by role) ----- */
 exports.getActiveTrips = asyncHandler(async (req, res) => {
   const today = normalizeDate(new Date());
   const tomorrow = new Date(today);
@@ -104,23 +102,8 @@ exports.getActiveTrips = asyncHandler(async (req, res) => {
 
   const filter = { date: { $gte: today, $lt: tomorrow }, status: { $ne: 'cancelled' } };
 
-  if (req.user.role === 'driver') {
-    filter.driverId = req.user._id;
-  } else if (req.user.role === 'co-driver') {
-    filter.coDriverId = req.user._id;
-  } else if (req.user.role === 'parent') {
-    const children = await Student.find({ parentId: req.user._id, deletedAt: null })
-      .select('amAssignment pmAssignment');
-    const routeIds = new Set();
-    children.forEach((c) => {
-      if (c.amAssignment) routeIds.add(String(c.amAssignment.routeId));
-      if (c.pmAssignment) routeIds.add(String(c.pmAssignment.routeId));
-    });
-    if (routeIds.size === 0) {
-      return res.status(200).json({ success: true, data: [], message: 'No active trips', errors: null });
-    }
-    filter.routeId = { $in: Array.from(routeIds) };
-  }
+  if (req.user.role === 'driver') filter.driverId = req.user._id;
+  else if (req.user.role === 'co-driver') filter.coDriverId = req.user._id;
   // admin: no additional filter
 
   const trips = await Trip.find(filter)
@@ -133,37 +116,18 @@ exports.getActiveTrips = asyncHandler(async (req, res) => {
   res.status(200).json({ success: true, data: trips, message: 'Active trips', errors: null });
 });
 
-/* ----- GET ONE (parent is scoped to their child's manifest row) ----- */
 exports.getTrip = asyncHandler(async (req, res) => {
   const trip = await Trip.findById(req.params.id)
     .populate('routeId', 'name shiftType stops')
     .populate('vehicleId', 'plateNumber makeModel')
     .populate('driverId', 'name phone')
     .populate('coDriverId', 'name phone')
-    .populate('attendanceManifest.studentId', 'firstName lastName gradeOrClass qrCodeIdentifier');
+    .populate('attendanceManifest.studentId', 'firstName lastName gradeOrClass qrCodeIdentifier parentId');
 
   if (!trip) throw new ApiError(404, 'Trip not found');
-
-  const tripObj = trip.toObject();
-
-  if (req.user.role === 'parent') {
-    const children = await Student.find({ parentId: req.user._id, deletedAt: null }).select('_id');
-    const childIds = new Set(children.map((c) => String(c._id)));
-
-    const filteredManifest = tripObj.attendanceManifest.filter((row) => {
-      const sid = row.studentId && (row.studentId._id || row.studentId);
-      return childIds.has(String(sid));
-    });
-
-    if (filteredManifest.length === 0) throw new ApiError(403, 'This trip does not involve your child');
-
-    tripObj.attendanceManifest = filteredManifest;
-  }
-
-  res.status(200).json({ success: true, data: tripObj, message: 'Trip retrieved', errors: null });
+  res.status(200).json({ success: true, data: trip, message: 'Trip retrieved', errors: null });
 });
 
-/* ----- STATUS TRANSITION ----- */
 exports.updateStatus = asyncHandler(async (req, res) => {
   const { status } = req.body;
   const trip = await Trip.findById(req.params.id);
@@ -182,11 +146,9 @@ exports.updateStatus = asyncHandler(async (req, res) => {
 
   trip.status = status;
   await trip.save();
-
   res.status(200).json({ success: true, data: trip, message: `Trip marked as ${status}`, errors: null });
 });
 
-/* ----- MANIFEST UPDATE ----- */
 exports.updateManifest = asyncHandler(async (req, res) => {
   const trip = await Trip.findById(req.params.id);
   if (!trip) throw new ApiError(404, 'Trip not found');
@@ -198,7 +160,6 @@ exports.updateManifest = asyncHandler(async (req, res) => {
     throw new ApiError(403, 'You can only update manifests for your assigned trips');
   }
 
-  // Accept single or bulk updates
   let updates = req.body.updates;
   if (!updates) {
     updates = [{ studentId: req.body.studentId, qrCodeIdentifier: req.body.qrCodeIdentifier, status: req.body.status }];
@@ -207,7 +168,6 @@ exports.updateManifest = asyncHandler(async (req, res) => {
     throw new ApiError(400, 'Provide a single update or an array of updates');
   }
 
-  // Resolve QR identifiers in bulk
   const qrIds = updates.filter((u) => !u.studentId && u.qrCodeIdentifier).map((u) => u.qrCodeIdentifier);
   const qrMap = {};
   if (qrIds.length) {

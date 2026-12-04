@@ -2,6 +2,7 @@ const Vehicle = require('../models/Vehicle');
 const Trip = require('../models/Trip');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
+const { paginate } = require('../utils/paginate');  
 
 exports.createVehicle = asyncHandler(async (req, res) => {
   const existing = await Vehicle.findOne({ plateNumber: req.body.plateNumber });
@@ -14,9 +15,13 @@ exports.createVehicle = asyncHandler(async (req, res) => {
 exports.listVehicles = asyncHandler(async (req, res) => {
   const filter = { deletedAt: null };
   if (req.query.status) filter.status = req.query.status;
+  if (req.query.search) {
+    const rx = new RegExp(req.query.search, 'i');
+    filter.$or = [{ plateNumber: rx }, { makeModel: rx }];
+  }
 
-  const vehicles = await Vehicle.find(filter).sort('-createdAt');
-  res.status(200).json({ success: true, data: vehicles, message: 'Vehicles retrieved', errors: null });
+  const result = await paginate(Vehicle, filter, req);
+  res.status(200).json({ success: true, data: result, message: 'Vehicles retrieved', errors: null });
 });
 
 exports.getVehicle = asyncHandler(async (req, res) => {

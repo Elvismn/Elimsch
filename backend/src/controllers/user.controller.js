@@ -2,8 +2,9 @@ const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
-
 const SALT_ROUNDS = parseInt(process.env.BCRYPT_SALT_ROUNDS || '10', 10);
+const { paginate } = require('../utils/paginate');
+
 
 const sanitize = (u) => ({
   _id: u._id, name: u.name, email: u.email, role: u.role,
@@ -26,9 +27,22 @@ exports.listUsers = asyncHandler(async (req, res) => {
   const filter = { deletedAt: null };
   if (req.query.role) filter.role = req.query.role;
   if (req.query.isActive !== undefined) filter.isActive = req.query.isActive === 'true';
+  if (req.query.search) {
+    const rx = new RegExp(req.query.search, 'i');
+    filter.$or = [{ name: rx }, { email: rx }, { phone: rx }];
+  }
 
-  const users = await User.find(filter).sort('-createdAt');
-  res.status(200).json({ success: true, data: users.map(sanitize), message: 'Users retrieved', errors: null });
+  const result = await paginate(User, filter, req);
+
+  // Sanitize each item (existing sanitize helper)
+  result.items = result.items.map(sanitize);
+
+  res.status(200).json({
+    success: true,
+    data: result,
+    message: 'Users retrieved',
+    errors: null,
+  });
 });
 
 exports.getUser = asyncHandler(async (req, res) => {

@@ -2,6 +2,7 @@ const Route = require('../models/Route');
 const Trip = require('../models/Trip');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
+const { paginate } = require('../utils/paginate');  
 
 exports.createRoute = asyncHandler(async (req, res) => {
   const route = await Route.create(req.body);
@@ -12,9 +13,13 @@ exports.listRoutes = asyncHandler(async (req, res) => {
   const filter = { deletedAt: null };
   if (req.query.shiftType) filter.shiftType = req.query.shiftType;
   if (req.query.isActive !== undefined) filter.isActive = req.query.isActive === 'true';
+  if (req.query.search) {
+    const rx = new RegExp(req.query.search, 'i');
+    filter.name = rx;
+  }
 
-  const routes = await Route.find(filter).sort('name');
-  res.status(200).json({ success: true, data: routes, message: 'Routes retrieved', errors: null });
+  const result = await paginate(Route, filter, req, { sort: 'name' });
+  res.status(200).json({ success: true, data: result, message: 'Routes retrieved', errors: null });
 });
 
 exports.getRoute = asyncHandler(async (req, res) => {

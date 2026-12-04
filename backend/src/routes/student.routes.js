@@ -22,13 +22,12 @@ const createSchema = z.object({
 
 const updateSchema = createSchema.partial();
 
-router.use(protect);
+router.use(protect, restrictTo('admin'));
 
-router.get('/', restrictTo('admin', 'parent'), ctrl.listStudents);
-router.get('/:id', restrictTo('admin', 'parent'), ctrl.getStudent);
-
-router.post('/', restrictTo('admin'), validate(createSchema), ctrl.createStudent);
-router.patch('/:id', restrictTo('admin'), validate(updateSchema), ctrl.updateStudent);
-router.delete('/:id', restrictTo('admin'), ctrl.deleteStudent);
+router.post('/', validate(createSchema), ctrl.createStudent);
+router.get('/', ctrl.listStudents);
+router.get('/:id', ctrl.getStudent);
+router.patch('/:id', validate(updateSchema), ctrl.updateStudent);
+router.delete('/:id', ctrl.deleteStudent);
 
 module.exports = router;

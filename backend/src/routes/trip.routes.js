@@ -37,8 +37,8 @@ router.use(protect);
 
 router.post('/', restrictTo('admin'), validate(createSchema), ctrl.createTrip);
 router.get('/', restrictTo('admin'), ctrl.listTrips);
-router.get('/active', restrictTo('admin', 'driver', 'co-driver', 'parent'), ctrl.getActiveTrips);
-router.get('/:id', restrictTo('admin', 'driver', 'co-driver', 'parent'), ctrl.getTrip);
+router.get('/active', restrictTo('admin', 'driver', 'co-driver'), ctrl.getActiveTrips);
+router.get('/:id', restrictTo('admin', 'driver', 'co-driver'), ctrl.getTrip);
 router.patch('/:id/status', restrictTo('admin', 'driver'), validate(statusSchema), ctrl.updateStatus);
 router.patch('/:id/manifest', restrictTo('admin', 'co-driver'), validate(manifestSchema), ctrl.updateManifest);
 

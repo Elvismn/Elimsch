@@ -10,7 +10,7 @@ const createSchema = z.object({
   name: z.string().min(1),
   email: z.string().email(),
   password: z.string().min(8, 'Password must be at least 8 characters'),
-  role: z.enum(['admin', 'driver', 'co-driver', 'parent']),
+  role: z.enum(['admin', 'driver', 'co-driver']),
   phone: z.string().min(5),
   isActive: z.boolean().optional(),
 });

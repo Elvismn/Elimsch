@@ -1,127 +1,136 @@
 #!/usr/bin/env bash
-# scripts/smoke-test.sh
-# End-to-end API smoke test for ElimSch. Assumes `npm run seed` has been run.
+# scripts/smoke-test.sh — Sprint 1 verification (parents refactor + pagination)
 set -euo pipefail
 
 BASE="http://localhost:5000"
-JQ() { command -v jq >/dev/null 2>&1 || { echo "❌ jq is required (apt install jq / brew install jq)"; exit 1; }; }
-JQ
+command -v jq >/dev/null 2>&1 || { echo "❌ jq is required"; exit 1; }
 
 banner() { printf "\n\033[1;36m── %s ──\033[0m\n" "$1"; }
+assert()  { if [ "$1" != "$2" ]; then echo "❌ Expected [$2] got [$1]"; exit 1; fi }
 
 banner "1. Admin login"
 ADMIN_TOKEN=$(curl -sf -X POST "$BASE/api/auth/login" \
   -H "Content-Type: application/json" \
-  -d '{"email":"admin@elimsch.com","password":"Password123!"}' \
-  | jq -r .data.token)
+  -d '{"email":"admin@elimsch.com","password":"Password123!"}' | jq -r .data.token)
 echo "admin token: ${ADMIN_TOKEN:0:20}…"
 
-banner "2. Discover IDs from the API"
-ROUTES_JSON=$(curl -sf "$BASE/api/routes"        -H "Authorization: Bearer $ADMIN_TOKEN")
-USERS_JSON=$(curl -sf "$BASE/api/users"          -H "Authorization: Bearer $ADMIN_TOKEN")
-VEHICLES_JSON=$(curl -sf "$BASE/api/vehicles"    -H "Authorization: Bearer $ADMIN_TOKEN")
-STUDENTS_JSON=$(curl -sf "$BASE/api/students"    -H "Authorization: Bearer $ADMIN_TOKEN")
+banner "2. Login rejected for removed parent role"
+RESP=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BASE/api/auth/login" \
+  -H "Content-Type: application/json" \
+  -d '{"email":"mary@example.com","password":"Password123!"}')
+assert "$RESP" "401"
+echo "parent login blocked (HTTP $RESP) ✓"
 
-AM_ROUTE=$(echo "$ROUTES_JSON"   | jq -r '.data[] | select(.shiftType=="am") | ._id' | head -1)
-VEHICLE=$(echo "$VEHICLES_JSON"  | jq -r '.data[0]._id')
-DRIVER=$(echo "$USERS_JSON"      | jq -r '.data[] | select(.role=="driver")    | ._id' | head -1)
-CODRIVER=$(echo "$USERS_JSON"    | jq -r '.data[] | select(.role=="co-driver") | ._id' | head -1)
-PARENT=$(echo "$USERS_JSON"      | jq -r '.data[] | select(.role=="parent")    | ._id' | head -1)
-STUDENT1=$(echo "$STUDENTS_JSON" | jq -r '.data[0]._id')
-STUDENT1_QR=$(echo "$STUDENTS_JSON" | jq -r '.data[0].qrCodeIdentifier')
+banner "3. Discover IDs"
+ROUTES=$(curl -sf "$BASE/api/routes?limit=100" -H "Authorization: Bearer $ADMIN_TOKEN")
+USERS=$(curl -sf "$BASE/api/users?limit=100" -H "Authorization: Bearer $ADMIN_TOKEN")
+VEHICLES=$(curl -sf "$BASE/api/vehicles?limit=100" -H "Authorization: Bearer $ADMIN_TOKEN")
+PARENTS=$(curl -sf "$BASE/api/parents?limit=100" -H "Authorization: Bearer $ADMIN_TOKEN")
+STUDENTS=$(curl -sf "$BASE/api/students?limit=100" -H "Authorization: Bearer $ADMIN_TOKEN")
 
-cat <<EOF
-AM_ROUTE   = $AM_ROUTE
-VEHICLE    = $VEHICLE
-DRIVER     = $DRIVER
-CODRIVER   = $CODRIVER
-PARENT     = $PARENT
-STUDENT1   = $STUDENT1
-STUDENT1_QR= $STUDENT1_QR
-EOF
+AM_ROUTE=$(echo "$ROUTES"   | jq -r '.data.items[] | select(.shiftType=="am") | ._id' | head -1)
+VEHICLE=$(echo "$VEHICLES"  | jq -r '.data.items[0]._id')
+DRIVER=$(echo "$USERS"      | jq -r '.data.items[] | select(.role=="driver")    | ._id' | head -1)
+CODRIVER=$(echo "$USERS"    | jq -r '.data.items[] | select(.role=="co-driver") | ._id' | head -1)
+PARENT=$(echo "$PARENTS"    | jq -r '.data.items[0]._id')
+STUDENT1=$(echo "$STUDENTS" | jq -r '.data.items[0]._id')
+STUDENT1_QR=$(echo "$STUDENTS" | jq -r '.data.items[0].qrCodeIdentifier')
+STUDENT2_QR=$(echo "$STUDENTS" | jq -r '.data.items[1].qrCodeIdentifier')
 
-banner "3. Create today's AM trip"
+echo "PARENT    = $PARENT"
+echo "STUDENT1  = $STUDENT1"
+echo "STUDENT1_QR = $STUDENT1_QR"
+
+banner "4. Create today's AM trip"
 TODAY=$(date +%Y-%m-%d)
 TRIP_JSON=$(curl -s -X POST "$BASE/api/trips" \
-  -H "Authorization: Bearer $ADMIN_TOKEN" \
-  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
   -d "{\"routeId\":\"$AM_ROUTE\",\"vehicleId\":\"$VEHICLE\",\"driverId\":\"$DRIVER\",\"coDriverId\":\"$CODRIVER\",\"date\":\"$TODAY\"}")
-echo "$TRIP_JSON" | jq .
 TRIP=$(echo "$TRIP_JSON" | jq -r '.data._id')
-if [[ -z "$TRIP" || "$TRIP" == "null" ]]; then echo "❌ Trip creation failed"; exit 1; fi
-echo "TRIP       = $TRIP"
+MANIFEST_COUNT=$(echo "$TRIP_JSON" | jq -r '.data.attendanceManifest | length')
+echo "TRIP = $TRIP   manifest: $MANIFEST_COUNT students"
+[ -z "$TRIP" ] && { echo "❌ Trip creation failed"; exit 1; }
 
-banner "4. Try to create the SAME trip again → expect 409"
-curl -s -o /dev/null -w "HTTP %{http_code}\n" -X POST "$BASE/api/trips" \
-  -H "Authorization: Bearer $ADMIN_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d "{\"routeId\":\"$AM_ROUTE\",\"vehicleId\":\"$VEHICLE\",\"driverId\":\"$DRIVER\",\"coDriverId\":\"$CODRIVER\",\"date\":\"$TODAY\"}"
+banner "5. Duplicate trip → 409"
+RESP=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BASE/api/trips" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d "{\"routeId\":\"$AM_ROUTE\",\"vehicleId\":\"$VEHICLE\",\"driverId\":\"$DRIVER\",\"date\":\"$TODAY\"}")
+assert "$RESP" "409"
 
-banner "5. Move trip → in-progress"
-curl -s -X PATCH "$BASE/api/trips/$TRIP/status" \
-  -H "Authorization: Bearer $ADMIN_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"status":"in-progress"}' | jq '.message, .data.status'
+banner "6. Start trip"
+curl -s -X PATCH "$BASE/api/trips/$TRIP/status" -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H "Content-Type: application/json" -d '{"status":"in-progress"}' | jq -r .message
 
-banner "6. Co-driver marks student1 as boarded (via studentId)"
-CO_TOKEN=$(curl -sf -X POST "$BASE/api/auth/login" \
-  -H "Content-Type: application/json" \
+banner "7. Co-driver boards student 1 by ID"
+CO_TOKEN=$(curl -sf -X POST "$BASE/api/auth/login" -H "Content-Type: application/json" \
   -d '{"email":"codriver@elimsch.com","password":"Password123!"}' | jq -r .data.token)
+curl -s -X PATCH "$BASE/api/trips/$TRIP/manifest" -H "Authorization: Bearer $CO_TOKEN" \
+  -H "Content-Type: application/json" -d "{\"studentId\":\"$STUDENT1\",\"status\":\"boarded\"}" \
+  | jq -r '.message'
 
-curl -s -X PATCH "$BASE/api/trips/$TRIP/manifest" \
-  -H "Authorization: Bearer $CO_TOKEN" \
+banner "8. Co-driver boards student 2 by QR"
+curl -s -X PATCH "$BASE/api/trips/$TRIP/manifest" -H "Authorization: Bearer $CO_TOKEN" \
+  -H "Content-Type: application/json" -d "{\"qrCodeIdentifier\":\"$STUDENT2_QR\",\"status\":\"boarded\"}" \
+  | jq -r '.message'
+
+banner "9. Parent CRUD — create, list, get, update"
+NEW_PARENT_JSON=$(curl -s -X POST "$BASE/api/parents" -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
-  -d "{\"studentId\":\"$STUDENT1\",\"status\":\"boarded\"}" | jq '.message, .data.results'
+  -d '{"name":"Test Parent","phone":"+254711111111","email":"testparent@example.com","relationship":"guardian"}')
+NEW_PARENT=$(echo "$NEW_PARENT_JSON" | jq -r '.data._id')
+echo "created parent: $NEW_PARENT"
 
-banner "7. Co-driver marks the OTHER student boarded via QR code"
-STUDENT2_QR=$(echo "$STUDENTS_JSON" | jq -r '.data[1].qrCodeIdentifier')
-curl -s -X PATCH "$BASE/api/trips/$TRIP/manifest" \
-  -H "Authorization: Bearer $CO_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d "{\"qrCodeIdentifier\":\"$STUDENT2_QR\",\"status\":\"boarded\"}" | jq '.message, .data.results'
+curl -s "$BASE/api/parents?search=Test" -H "Authorization: Bearer $ADMIN_TOKEN" | jq '.data.pagination'
 
-banner "8. Parent can see the trip but ONLY their children"
-P_TOKEN=$(curl -sf -X POST "$BASE/api/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"email":"parent@elimsch.com","password":"Password123!"}' | jq -r .data.token)
+curl -s -X PATCH "$BASE/api/parents/$NEW_PARENT" -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H "Content-Type: application/json" -d '{"phone":"+254722222222"}' | jq -r '.data.phone'
 
-curl -s "$BASE/api/trips/$TRIP" -H "Authorization: Bearer $P_TOKEN" \
-  | jq '{ trip: .data._id, manifest_count: (.data.attendanceManifest|length), statuses: [.data.attendanceManifest[].status] }'
+banner "10. Parent delete with no children → succeeds"
+RESP=$(curl -s -o /dev/null -w "%{http_code}" -X DELETE "$BASE/api/parents/$NEW_PARENT" \
+  -H "Authorization: Bearer $ADMIN_TOKEN")
+assert "$RESP" "200"
+echo "deleted empty parent ✓"
 
-banner "9. Parent tries admin endpoint → expect 403 (RBAC proof)"
-curl -s -o /dev/null -w "HTTP %{http_code}\n" "$BASE/api/users" -H "Authorization: Bearer $P_TOKEN"
+banner "11. Parent delete with children → 400"
+RESP=$(curl -s -o /dev/null -w "%{http_code}" -X DELETE "$BASE/api/parents/$PARENT" \
+  -H "Authorization: Bearer $ADMIN_TOKEN")
+assert "$RESP" "400"
+echo "blocked delete of parent with children ✓"
 
-banner "10. Parent tries to update manifest → expect 403 (RBAC proof)"
-curl -s -o /dev/null -w "HTTP %{http_code}\n" -X PATCH "$BASE/api/trips/$TRIP/manifest" \
-  -H "Authorization: Bearer $P_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"studentId":"'$STUDENT1'","status":"excused"}'
+banner "12. Admin creates user with 'parent' role → 400"
+RESP=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BASE/api/users" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"name":"X","email":"x@x.com","password":"Password123!","role":"parent","phone":"+1"}')
+assert "$RESP" "400"
+echo "parent role rejected at schema level ✓"
 
-banner "11. Fuel log — expect odometer to bump to 45200"
-curl -s -X POST "$BASE/api/fuel-logs" \
-  -H "Authorization: Bearer $ADMIN_TOKEN" \
+banner "13. Pagination on /api/users"
+curl -s "$BASE/api/users?page=1&limit=2" -H "Authorization: Bearer $ADMIN_TOKEN" \
+  | jq '.data.pagination'
+
+banner "14. Pagination page 2 differs from page 1"
+P1=$(curl -s "$BASE/api/users?page=1&limit=1" -H "Authorization: Bearer $ADMIN_TOKEN" | jq -r '.data.items[0]._id')
+P2=$(curl -s "$BASE/api/users?page=2&limit=1" -H "Authorization: Bearer $ADMIN_TOKEN" | jq -r '.data.items[0]._id')
+[ "$P1" != "$P2" ] && echo "page 1 ≠ page 2 ✓" || { echo "❌ pages identical"; exit 1; }
+
+banner "15. Fuel log — odometer bump"
+curl -s -X POST "$BASE/api/fuel-logs" -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"vehicleId\":\"$VEHICLE\",\"tripId\":\"$TRIP\",\"litersAdded\":40,\"totalCost\":6000,\"odometerReading\":45200}" \
-  | jq '.message, .data.odometerUpdated, .data.log.odometerReading'
+  | jq '{message: .message, odometerUpdated: .data.odometerUpdated}'
 
-banner "12. Move trip → completed"
-curl -s -X PATCH "$BASE/api/trips/$TRIP/status" \
-  -H "Authorization: Bearer $ADMIN_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"status":"completed"}' | jq '.message, .data.status'
+banner "16. Complete trip"
+curl -s -X PATCH "$BASE/api/trips/$TRIP/status" -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H "Content-Type: application/json" -d '{"status":"completed"}' | jq -r .data.status
 
-banner "13. Try to go completed → in-progress → expect 400 (state machine proof)"
-curl -s -X PATCH "$BASE/api/trips/$TRIP/status" \
-  -H "Authorization: Bearer $ADMIN_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"status":"in-progress"}' | jq '.message'
+banner "17. Illegal transition → 400"
+curl -s -X PATCH "$BASE/api/trips/$TRIP/status" -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H "Content-Type: application/json" -d '{"status":"in-progress"}' | jq -r .message
 
-banner "14. Driver can only see their own trips"
-D_TOKEN=$(curl -sf -X POST "$BASE/api/auth/login" \
-  -H "Content-Type: application/json" \
+banner "18. Driver scoped to own trips"
+DRV_TOKEN=$(curl -sf -X POST "$BASE/api/auth/login" -H "Content-Type: application/json" \
   -d '{"email":"driver@elimsch.com","password":"Password123!"}' | jq -r .data.token)
+curl -s "$BASE/api/trips/active" -H "Authorization: Bearer $DRV_TOKEN" \
+  | jq '{count: (.data|length)}'
 
-curl -s "$BASE/api/trips/active" -H "Authorization: Bearer $D_TOKEN" \
-  | jq '{ count: (.data|length), driver_matches: [.data[].driverId._id] }'
-
-echo -e "\n\033[1;32m✅ SMOKE TEST COMPLETE\033[0m\n"
+echo -e "\n\033[1;32m✅ SPRINT 1 SMOKE TEST COMPLETE\033[0m\n"
