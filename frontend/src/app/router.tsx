@@ -9,6 +9,12 @@ import { CodriverHome } from '@/features/codriver/pages/CodriverHome';
 import { DriverHome } from '@/features/driver/pages/DriverHome';
 import { DriverFuel } from '@/features/driver/pages/DriverFuel';
 import { AdminTrips } from '@/features/admin/pages/AdminTrips';
+import { UsersListPage } from '@/features/admin/users/pages/UsersListPage';
+import { ParentsListPage } from '@/features/admin/parents/pages/ParentsListPage';
+import { VehiclesListPage } from '@/features/admin/vehicles/pages/VehiclesListPage';
+import { RoutesListPage } from '@/features/admin/routes/pages/RoutesListPage';
+import { StudentsListPage } from '@/features/admin/students/pages/StudentsListPage';
+import { ComingSoon } from '@/pages/admin/ComingSoon';
 import { Forbidden } from '@/pages/Forbidden';
 import { NotFound } from '@/pages/NotFound';
 import { roleLanding } from '@/lib/roleLanding';
@@ -32,22 +38,16 @@ const router = createBrowserRouter([
       </ProtectedRoute>
     ),
     children: [
-      {
-        path: PATH.CODRIVER_HOME,
-        element: <RoleGate roles={['co-driver']}><CodriverHome /></RoleGate>,
-      },
-      {
-        path: PATH.DRIVER_HOME,
-        element: <RoleGate roles={['driver']}><DriverHome /></RoleGate>,
-      },
-      {
-        path: PATH.DRIVER_FUEL,
-        element: <RoleGate roles={['driver']}><DriverFuel /></RoleGate>,
-      },
-      {
-        path: PATH.ADMIN_TRIPS,
-        element: <RoleGate roles={['admin']}><AdminTrips /></RoleGate>,
-      },
+      { path: PATH.CODRIVER_HOME, element: <RoleGate roles={['co-driver']}><CodriverHome /></RoleGate> },
+      { path: PATH.DRIVER_HOME,   element: <RoleGate roles={['driver']}><DriverHome /></RoleGate> },
+      { path: PATH.DRIVER_FUEL,   element: <RoleGate roles={['driver']}><DriverFuel /></RoleGate> },
+      { path: PATH.ADMIN_TRIPS,   element: <RoleGate roles={['admin']}><AdminTrips /></RoleGate> },
+      { path: PATH.ADMIN_USERS,   element: <RoleGate roles={['admin']}><UsersListPage /></RoleGate> },
+      { path: PATH.ADMIN_PARENTS, element: <RoleGate roles={['admin']}><ParentsListPage /></RoleGate> },
+      { path: PATH.ADMIN_VEHICLES, element: <RoleGate roles={['admin']}><VehiclesListPage /></RoleGate> },
+      { path: PATH.ADMIN_ROUTES,  element: <RoleGate roles={['admin']}><RoutesListPage /></RoleGate> },
+      { path: PATH.ADMIN_STUDENTS, element: <RoleGate roles={['admin']}><StudentsListPage /></RoleGate> },
+      { path: PATH.ADMIN_FUEL,    element: <RoleGate roles={['admin']}><ComingSoon title="Fuel Logs" /></RoleGate> },
     ],
   },
 
