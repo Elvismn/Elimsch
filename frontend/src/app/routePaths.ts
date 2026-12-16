@@ -17,12 +17,16 @@ export const PATH = {
   ADMIN_ROUTE_EDIT: '/admin/routes/:id/edit',
   ADMIN_VEHICLES: '/admin/vehicles',
   ADMIN_PARENTS: '/admin/parents',
+  ADMIN_PARENT_DETAIL: '/admin/parents/:id',
   ADMIN_USERS: '/admin/users',
   ADMIN_STUDENTS: '/admin/students',
+  ADMIN_STUDENT_DETAIL: '/admin/students/:id',
   ADMIN_FUEL: '/admin/fuel-logs',
 } as const;
 
 export const buildPath = {
   adminTripDetail: (id: string) => `/admin/trips/${id}`,
   adminRouteEdit: (id: string) => `/admin/routes/${id}/edit`,
+  adminParentDetail: (id: string) => `/admin/parents/${id}`,
+  adminStudentDetail: (id: string) => `/admin/students/${id}`,
 };

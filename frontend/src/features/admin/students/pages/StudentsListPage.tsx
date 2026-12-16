@@ -2,15 +2,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Copy, Edit, GraduationCap, Loader2, Plus, Trash2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
+import { buildPath } from '@/app/routePaths';
 import { Pagination } from '@/components/data-table/Pagination';
 import { SearchInput } from '@/components/data-table/SearchInput';
 import { ConfirmDialog } from '@/components/feedback/ConfirmDialog';
-import { LoadingSpinner } from '@/components/feedback/LoadingSpinner';
+import { TableSkeleton } from '@/components/feedback/TableSkeleton';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { PageHeader } from '@/components/shared/PageHeader';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
@@ -33,7 +34,10 @@ function getAssignmentRouteId(a: StudentAssignment | null | undefined): string {
   return typeof a.routeId === 'string' ? a.routeId : a.routeId._id;
 }
 
-function findStopName(routes: Route[] | undefined, assignment: StudentAssignment | null | undefined): string {
+function findStopName(
+  routes: Route[] | undefined,
+  assignment: StudentAssignment | null | undefined,
+): string {
   if (!routes || !assignment) return '—';
   const routeId = getAssignmentRouteId(assignment);
   const route = routes.find((r) => r._id === routeId);
@@ -83,13 +87,17 @@ export function StudentsListPage() {
       </div>
 
       {isLoading ? (
-        <LoadingSpinner label="Loading students…" />
+        <TableSkeleton rows={6} />
       ) : !data || data.items.length === 0 ? (
         <EmptyState
           icon={GraduationCap}
           title="No students found"
           description={search ? 'Try a different search.' : 'Add the first student.'}
-          action={<Button onClick={() => { setEditing(null); setDialogOpen(true); }}><Plus className="h-4 w-4" /> New Student</Button>}
+          action={
+            <Button onClick={() => { setEditing(null); setDialogOpen(true); }}>
+              <Plus className="h-4 w-4" /> New Student
+            </Button>
+          }
         />
       ) : (
         <Card className="overflow-hidden p-0">
@@ -113,7 +121,11 @@ export function StudentsListPage() {
                   const pmRoute = s.pmAssignment && routes?.find((r) => r._id === getAssignmentRouteId(s.pmAssignment));
                   return (
                     <tr key={s._id} className="border-b border-border last:border-0">
-                      <td className="px-4 py-3 font-medium">{s.firstName} {s.lastName}</td>
+                      <td className="px-4 py-3 font-medium">
+                        <Link to={buildPath.adminStudentDetail(s._id)} className="hover:underline">
+                          {s.firstName} {s.lastName}
+                        </Link>
+                      </td>
                       <td className="px-4 py-3 text-muted-foreground">{s.gradeOrClass ?? '—'}</td>
                       <td className="px-4 py-3 text-muted-foreground">{parent?.name ?? '—'}</td>
                       <td className="px-4 py-3 text-xs text-muted-foreground">
@@ -128,9 +140,12 @@ export function StudentsListPage() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1">
-                          <code className="rounded bg-muted px-1.5 py-0.5 text-[11px]">{s.qrCodeIdentifier}</code>
+                          <code className="rounded bg-muted px-1.5 py-0.5 text-[11px]">
+                            {s.qrCodeIdentifier}
+                          </code>
                           <Button
-                            variant="ghost" size="icon"
+                            variant="ghost"
+                            size="icon"
                             onClick={async () => {
                               await navigator.clipboard.writeText(s.qrCodeIdentifier);
                               toast.success('QR copied');
@@ -143,10 +158,20 @@ export function StudentsListPage() {
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="flex justify-end gap-1">
-                          <Button variant="ghost" size="icon" onClick={() => { setEditing(s); setDialogOpen(true); }} aria-label="Edit">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => { setEditing(s); setDialogOpen(true); }}
+                            aria-label="Edit"
+                          >
                             <Edit className="h-4 w-4" />
                           </Button>
-                          <Button variant="ghost" size="icon" onClick={() => setConfirmDelete(s)} aria-label="Delete">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => setConfirmDelete(s)}
+                            aria-label="Delete"
+                          >
                             <Trash2 className="h-4 w-4 text-destructive" />
                           </Button>
                         </div>
@@ -169,7 +194,10 @@ export function StudentsListPage() {
         routes={routes}
         onSubmit={(values) => {
           if (editing) {
-            updateMut.mutate({ id: editing._id, data: values }, { onSuccess: () => setDialogOpen(false) });
+            updateMut.mutate(
+              { id: editing._id, data: values },
+              { onSuccess: () => setDialogOpen(false) },
+            );
           } else {
             createMut.mutate(values, { onSuccess: () => setDialogOpen(false) });
           }
@@ -181,7 +209,11 @@ export function StudentsListPage() {
         open={Boolean(confirmDelete)}
         onOpenChange={(v) => !v && setConfirmDelete(null)}
         title="Delete student?"
-        description={confirmDelete ? `${confirmDelete.firstName} ${confirmDelete.lastName} will be soft-deleted.` : ''}
+        description={
+          confirmDelete
+            ? `${confirmDelete.firstName} ${confirmDelete.lastName} will be soft-deleted.`
+            : ''
+        }
         confirmLabel="Delete"
         variant="destructive"
         onConfirm={() => {
@@ -206,7 +238,9 @@ interface FormProps {
   isSubmitting: boolean;
 }
 
-function StudentFormDialog({ open, onOpenChange, student, parents, routes, onSubmit, isSubmitting }: FormProps) {
+function StudentFormDialog({
+  open, onOpenChange, student, parents, routes, onSubmit, isSubmitting,
+}: FormProps) {
   const isEdit = Boolean(student);
   const form = useForm<StudentInput>({
     resolver: zodResolver(studentSchema),
@@ -277,7 +311,9 @@ function StudentFormDialog({ open, onOpenChange, student, parents, routes, onSub
             >
               <option value="">Select a parent…</option>
               {parents?.map((p) => (
-                <option key={p._id} value={p._id}>{p.name} — {p.phone}</option>
+                <option key={p._id} value={p._id}>
+                  {p.name} — {p.phone}
+                </option>
               ))}
             </select>
           </Field>
@@ -290,9 +326,13 @@ function StudentFormDialog({ open, onOpenChange, student, parents, routes, onSub
                 className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
               >
                 <option value="">No AM route</option>
-                {routes?.filter((r) => r.shiftType === 'am' && r.isActive).map((r) => (
-                  <option key={r._id} value={r._id}>{r.name}</option>
-                ))}
+                {routes
+                  ?.filter((r) => r.shiftType === 'am' && r.isActive)
+                  .map((r) => (
+                    <option key={r._id} value={r._id}>
+                      {r.name}
+                    </option>
+                  ))}
               </select>
               <select
                 {...form.register('amStopId')}
@@ -301,7 +341,9 @@ function StudentFormDialog({ open, onOpenChange, student, parents, routes, onSub
               >
                 <option value="">{amRoute ? 'Select stop…' : 'Pick route first'}</option>
                 {amRoute?.stops.map((s) => (
-                  <option key={s._id} value={s._id}>{s.stopName}</option>
+                  <option key={s._id} value={s._id}>
+                    {s.stopName}
+                  </option>
                 ))}
               </select>
             </div>
@@ -321,9 +363,13 @@ function StudentFormDialog({ open, onOpenChange, student, parents, routes, onSub
                 className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
               >
                 <option value="">No PM route</option>
-                {routes?.filter((r) => r.shiftType === 'pm' && r.isActive).map((r) => (
-                  <option key={r._id} value={r._id}>{r.name}</option>
-                ))}
+                {routes
+                  ?.filter((r) => r.shiftType === 'pm' && r.isActive)
+                  .map((r) => (
+                    <option key={r._id} value={r._id}>
+                      {r.name}
+                    </option>
+                  ))}
               </select>
               <select
                 {...form.register('pmStopId')}
@@ -332,7 +378,9 @@ function StudentFormDialog({ open, onOpenChange, student, parents, routes, onSub
               >
                 <option value="">{pmRoute ? 'Select stop…' : 'Pick route first'}</option>
                 {pmRoute?.stops.map((s) => (
-                  <option key={s._id} value={s._id}>{s.stopName}</option>
+                  <option key={s._id} value={s._id}>
+                    {s.stopName}
+                  </option>
                 ))}
               </select>
             </div>

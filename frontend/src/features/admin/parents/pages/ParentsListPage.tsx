@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Edit, Loader2, Plus, Trash2, Users } from 'lucide-react';
 import { useForm } from 'react-hook-form';
+import { Link } from 'react-router-dom';
 
+import { buildPath } from '@/app/routePaths';
 import { Pagination } from '@/components/data-table/Pagination';
 import { SearchInput } from '@/components/data-table/SearchInput';
 import { ConfirmDialog } from '@/components/feedback/ConfirmDialog';
-import { LoadingSpinner } from '@/components/feedback/LoadingSpinner';
+import { TableSkeleton } from '@/components/feedback/TableSkeleton';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { Badge } from '@/components/ui/badge';
@@ -41,21 +43,33 @@ export function ParentsListPage() {
       <PageHeader
         title="Parents"
         description="Manage parent records. Parents do not log in — they are data records only."
-        actions={<Button onClick={() => { setEditing(null); setDialogOpen(true); }}><Plus className="h-4 w-4" /> New Parent</Button>}
+        actions={
+          <Button onClick={() => { setEditing(null); setDialogOpen(true); }}>
+            <Plus className="h-4 w-4" /> New Parent
+          </Button>
+        }
       />
 
       <div className="mb-4">
-        <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Search by name, phone, email…" />
+        <SearchInput
+          value={search}
+          onChange={(v) => { setSearch(v); setPage(1); }}
+          placeholder="Search by name, phone, email…"
+        />
       </div>
 
       {isLoading ? (
-        <LoadingSpinner label="Loading parents…" />
+        <TableSkeleton rows={6} />
       ) : !data || data.items.length === 0 ? (
         <EmptyState
           icon={Users}
           title="No parents found"
           description={search ? 'Try a different search.' : 'Create the first parent record.'}
-          action={<Button onClick={() => { setEditing(null); setDialogOpen(true); }}><Plus className="h-4 w-4" /> New Parent</Button>}
+          action={
+            <Button onClick={() => { setEditing(null); setDialogOpen(true); }}>
+              <Plus className="h-4 w-4" /> New Parent
+            </Button>
+          }
         />
       ) : (
         <Card className="overflow-hidden p-0">
@@ -74,19 +88,37 @@ export function ParentsListPage() {
               <tbody>
                 {data.items.map((p) => (
                   <tr key={p._id} className="border-b border-border last:border-0">
-                    <td className="px-4 py-3 font-medium">{p.name}</td>
+                    <td className="px-4 py-3 font-medium">
+                      <Link to={buildPath.adminParentDetail(p._id)} className="hover:underline">
+                        {p.name}
+                      </Link>
+                    </td>
                     <td className="px-4 py-3 text-muted-foreground">{p.phone}</td>
                     <td className="px-4 py-3 text-muted-foreground">{p.email ?? '—'}</td>
-                    <td className="px-4 py-3"><Badge variant="outline">{p.relationship}</Badge></td>
                     <td className="px-4 py-3">
-                      <Badge variant={p.isActive ? 'success' : 'destructive'}>{p.isActive ? 'Active' : 'Inactive'}</Badge>
+                      <Badge variant="outline">{p.relationship}</Badge>
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge variant={p.isActive ? 'success' : 'destructive'}>
+                        {p.isActive ? 'Active' : 'Inactive'}
+                      </Badge>
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex justify-end gap-1">
-                        <Button variant="ghost" size="icon" onClick={() => { setEditing(p); setDialogOpen(true); }} aria-label="Edit">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => { setEditing(p); setDialogOpen(true); }}
+                          aria-label="Edit"
+                        >
                           <Edit className="h-4 w-4" />
                         </Button>
-                        <Button variant="ghost" size="icon" onClick={() => setConfirmDelete(p)} aria-label="Delete">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => setConfirmDelete(p)}
+                          aria-label="Delete"
+                        >
                           <Trash2 className="h-4 w-4 text-destructive" />
                         </Button>
                       </div>
@@ -106,7 +138,10 @@ export function ParentsListPage() {
         parent={editing}
         onSubmit={(values) => {
           if (editing) {
-            updateMut.mutate({ id: editing._id, data: values }, { onSuccess: () => setDialogOpen(false) });
+            updateMut.mutate(
+              { id: editing._id, data: values },
+              { onSuccess: () => setDialogOpen(false) },
+            );
           } else {
             createMut.mutate(values, { onSuccess: () => setDialogOpen(false) });
           }
@@ -118,7 +153,11 @@ export function ParentsListPage() {
         open={Boolean(confirmDelete)}
         onOpenChange={(v) => !v && setConfirmDelete(null)}
         title="Delete parent?"
-        description={confirmDelete ? `${confirmDelete.name} will be soft-deleted. This will fail if they still have active students linked.` : ''}
+        description={
+          confirmDelete
+            ? `${confirmDelete.name} will be soft-deleted. This will fail if they still have active students linked.`
+            : ''
+        }
         confirmLabel="Delete"
         variant="destructive"
         onConfirm={() => {
@@ -143,15 +182,36 @@ function ParentFormDialog({ open, onOpenChange, parent, onSubmit, isSubmitting }
   const isEdit = Boolean(parent);
   const form = useForm<ParentInput>({
     resolver: zodResolver(parentSchema),
-    defaultValues: { name: '', phone: '', email: '', address: '', relationship: 'guardian', isActive: true },
+    defaultValues: {
+      name: '',
+      phone: '',
+      email: '',
+      address: '',
+      relationship: 'guardian',
+      isActive: true,
+    },
   });
 
   useEffect(() => {
     if (!open) return;
     form.reset(
       parent
-        ? { name: parent.name, phone: parent.phone, email: parent.email ?? '', address: parent.address ?? '', relationship: parent.relationship, isActive: parent.isActive }
-        : { name: '', phone: '', email: '', address: '', relationship: 'guardian', isActive: true },
+        ? {
+            name: parent.name,
+            phone: parent.phone,
+            email: parent.email ?? '',
+            address: parent.address ?? '',
+            relationship: parent.relationship,
+            isActive: parent.isActive,
+          }
+        : {
+            name: '',
+            phone: '',
+            email: '',
+            address: '',
+            relationship: 'guardian',
+            isActive: true,
+          },
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, parent?._id]);
@@ -165,13 +225,28 @@ function ParentFormDialog({ open, onOpenChange, parent, onSubmit, isSubmitting }
         </DialogHeader>
 
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3" noValidate>
-          <Field label="Name" error={form.formState.errors.name?.message}><Input {...form.register('name')} /></Field>
-          <Field label="Phone" error={form.formState.errors.phone?.message}><Input {...form.register('phone')} /></Field>
-          <Field label="Email (optional)" error={form.formState.errors.email?.message}><Input type="email" {...form.register('email')} /></Field>
-          <Field label="Address (optional)"><Input {...form.register('address')} /></Field>
+          <Field label="Name" error={form.formState.errors.name?.message}>
+            <Input {...form.register('name')} />
+          </Field>
+          <Field label="Phone" error={form.formState.errors.phone?.message}>
+            <Input {...form.register('phone')} />
+          </Field>
+          <Field label="Email (optional)" error={form.formState.errors.email?.message}>
+            <Input type="email" {...form.register('email')} />
+          </Field>
+          <Field label="Address (optional)">
+            <Input {...form.register('address')} />
+          </Field>
           <Field label="Relationship">
-            <select {...form.register('relationship')} className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
-              {RELATIONSHIPS.map((r) => <option key={r} value={r}>{r}</option>)}
+            <select
+              {...form.register('relationship')}
+              className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
+            >
+              {RELATIONSHIPS.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
             </select>
           </Field>
           <label className="flex items-center gap-2 text-sm">
@@ -179,7 +254,14 @@ function ParentFormDialog({ open, onOpenChange, parent, onSubmit, isSubmitting }
           </label>
 
           <DialogFooter className="mt-4">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>Cancel</Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={isSubmitting}
+            >
+              Cancel
+            </Button>
             <Button type="submit" disabled={isSubmitting}>
               {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
               {isEdit ? 'Save' : 'Create'}
